@@ -4,7 +4,7 @@
   if (root) root.PlatformContract = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function createPlatformContract() {
   const VERSION = 1;
-  const PLATFORMS = new Set(["electron", "android", "browser"]);
+  const PLATFORMS = new Set(["electron", "android", "ios", "browser"]);
   const REQUIRED_METHODS = Object.freeze([
     "loadDatabase",
     "saveDatabase",

@@ -3,6 +3,14 @@
   const SEED_MARKER_FILE = "mobile-seed-applied.txt";
   const BGM_USER_AGENT = "BangumiPersonalBlogDesktop/1.0 ([https://github.com/bgm-local-blog](https://github.com/bgm-local-blog))";
 
+  function detectPlatform() {
+    const capacitor = root.Capacitor;
+    const platform = typeof capacitor?.getPlatform === "function"
+      ? capacitor.getPlatform()
+      : "";
+    return platform === "ios" ? "ios" : "android";
+  }
+
   function isAvailable() {
     const capacitor = root.Capacitor;
     if (!capacitor) return false;
@@ -10,6 +18,7 @@
       ? capacitor.getPlatform()
       : "";
     return platform === "android" ||
+      platform === "ios" ||
       (typeof capacitor.isNativePlatform === "function" && capacitor.isNativePlatform());
   }
 
@@ -271,12 +280,15 @@
   }
 
   function create() {
+    const detectedPlatform = detectPlatform();
     const hasFilesystem = Boolean(nativeBridge()?.Filesystem);
     const hasBangumiHttp = Boolean(nativeBridge()?.CapacitorHttp?.request);
-    const hasFolderSync = Boolean(nativeBridge()?.FolderSync?.readSnapshots);
+    const hasFolderSync =
+      detectedPlatform === "android" &&
+      Boolean(nativeBridge()?.FolderSync?.readSnapshots);
     return root.PlatformContract.createAdapter({
-      platform: "android",
-      label: "Android",
+      platform: detectedPlatform,
+      label: detectedPlatform === "ios" ? "iOS" : "Android",
       capabilities: {
         database: hasFilesystem,
         bangumi: hasBangumiHttp,

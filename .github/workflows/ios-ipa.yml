@@ -1,0 +1,112 @@
+name: iOS IPA
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to attach the built IPA to (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Capacitor iOS platform package
+        run: pnpm add @capacitor/ios@8.6.0
+
+      - name: Build and validate clean web bundle
+        run: |
+          pnpm build:web
+          pnpm check:web
+
+      - name: Generate and sync Capacitor iOS project
+        run: |
+          pnpm exec cap add ios
+          pnpm exec capacitor-assets generate --ios --assetPath assets || true
+          pnpm exec cap sync ios
+
+      - name: Build unsigned iOS app and package IPA
+        id: build
+        run: |
+          TAG="${{ github.event.release.tag_name || github.event.inputs.release_tag || 'snapshot' }}"
+          IPA_NAME="bgm-local-blog-${TAG}-unsigned.ipa"
+
+          if [ -d "ios/App/App.xcworkspace" ]; then
+            xcodebuild \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath ios/build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+          else
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath ios/build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+          fi
+
+          APP_PATH="ios/build/Build/Products/Release-iphoneos/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Built App.app not found at $APP_PATH"
+            exit 1
+          fi
+
+          rm -rf Payload out-ipa
+          mkdir -p Payload out-ipa
+          cp -R "$APP_PATH" Payload/App.app
+          zip -qry "out-ipa/$IPA_NAME" Payload
+          (cd out-ipa && shasum -a 256 "$IPA_NAME" > "${IPA_NAME}.sha256")
+          echo "ipa_name=$IPA_NAME" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${{ github.event.release.tag_name || github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          cat "out-ipa/${IPA_NAME}.sha256"
+
+      - name: Upload IPA workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.ipa_name }}
+          path: out-ipa/*
+          retention-days: 30
+
+      - name: Attach IPA to GitHub Release
+        if: steps.build.outputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ steps.build.outputs.release_tag }}" \
+            "out-ipa/${{ steps.build.outputs.ipa_name }}" \
+            "out-ipa/${{ steps.build.outputs.ipa_name }}.sha256" \
+            --clobber

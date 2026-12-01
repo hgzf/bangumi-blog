@@ -278,3 +278,26 @@ test("platform loader selects the first available real adapter", () => {
   assert.equal(global.bgmApi.platform, "android");
   assert.equal(global.bgmPlatform.name, "android");
 });
+
+test("ios adapter enables database and Bangumi HTTP while disabling Android-only folderSync", () => {
+  global.PlatformContract = contract;
+  global.Capacitor = { getPlatform: () => "ios", isNativePlatform: () => true };
+  global.PlatformMobileNative = {
+    Capacitor: global.Capacitor,
+    Directory: { Data: "DATA" },
+    Encoding: { UTF8: "utf8" },
+    Filesystem: { readFile: async () => ({ data: "null" }), writeFile: async () => ({}) },
+    CapacitorHttp: { request: async () => ({ status: 200, data: {} }) },
+    FolderSync: { readSnapshots: async () => ({ ok: true, snapshots: [] }) }
+  };
+  loadFresh("../platform/mobile-bridge");
+
+  const adapter = global.PlatformMobileBridge.create();
+
+  assert.equal(adapter.platform, "ios");
+  assert.equal(adapter.label, "iOS");
+  assert.equal(adapter.capabilities.database, true);
+  assert.equal(adapter.capabilities.bangumi, true);
+  assert.equal(adapter.capabilities.folderSync, false);
+  assert.equal(contract.validateAdapter(adapter), true);
+});
