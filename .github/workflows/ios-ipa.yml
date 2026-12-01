@@ -45,7 +45,7 @@ jobs:
 
       - name: Generate and sync Capacitor iOS project
         run: |
-          pnpm exec cap add ios
+          pnpm exec cap add ios --packagemanager CocoaPods
           pnpm exec capacitor-assets generate --ios --assetPath assets || true
           pnpm exec cap sync ios
 
